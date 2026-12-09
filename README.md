@@ -26,7 +26,7 @@ wait until specified file descriptor `fd` can be readable within specified timeo
 **Parameters**
 
 - `fd:integer`: file descriptor.
-- `sec:number`: timeout seconds. if `nil` or `<0`, wait forever.
+- `sec:number`: timeout seconds. if `nil` or `<0`, wait forever. a timeout longer than the `int` millisecond range of `poll()`, including `math.huge`, is capped at `INT_MAX` milliseconds (about 24.8 days). `NaN` times out at once like `0`.
 - `...:integer`: additional file descriptors.
 
 **Returns**
@@ -49,7 +49,7 @@ wait until specified file descriptor `fd` can be writable within specified timeo
 **Parameters**
 
 - `fd:integer`: file descriptor.
-- `sec:number`: timeout seconds. if `nil` or `<0`, wait forever.
+- `sec:number`: timeout seconds. if `nil` or `<0`, wait forever. a timeout longer than the `int` millisecond range of `poll()`, including `math.huge`, is capped at `INT_MAX` milliseconds (about 24.8 days). `NaN` times out at once like `0`.
 - `...:integer`: additional file descriptors.
 
 **Returns**
