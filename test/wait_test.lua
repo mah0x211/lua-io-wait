@@ -249,3 +249,53 @@ function testcase.test_readable_multiple_fds()
     assert.is_nil(timeout)
     assert.is_nil(hup)
 end
+
+--- wait for r to become readable while a child process writes to w after
+--- 0.2 seconds
+--- @param sec number
+--- @return boolean ok true if the wait returned the readable fd
+--- @return number elapsed
+local function wait_for_delayed_write(sec)
+    local r, w = assert(socketpair(true))
+    local p = assert(fork())
+    if p:is_child() then
+        timer.sleep(0.2)
+        w:write('x')
+        os.exit(0)
+    end
+    local t = timer.nanotime()
+    local fd, err, timeout, hup = wait.readable(r:fd(), sec)
+    t = timer.nanotime() - t
+    assert(p:wait())
+    assert(not err, err)
+    assert.is_nil(hup)
+    return fd == r:fd() and timeout == nil, t
+end
+
+function testcase.test_readable_timeout_beyond_int_msec()
+    -- poll() takes an int millisecond timeout. 2^32 ms + 50 ms wraps to
+    -- 50 ms when truncated to a 32-bit int, so a wait that ends before the
+    -- delayed write shows the truncation. A timeout beyond the int range is
+    -- capped at INT_MAX ms instead, so the wait lasts until the write.
+    local ok, t = wait_for_delayed_write(2 ^ 32 / 1000 + 0.05)
+    assert.is_true(ok)
+    assert.greater(t, 0.15)
+
+    -- an infinite timeout is capped in the same way
+    ok, t = wait_for_delayed_write(math.huge)
+    assert.is_true(ok)
+    assert.greater(t, 0.15)
+end
+
+function testcase.test_readable_nan_timeout()
+    -- NaN is not a duration, so it times out at once like 0
+    local r = assert(socketpair(true))
+    local t = timer.nanotime()
+    local fd, err, timeout, hup = wait.readable(r:fd(), 0 / 0)
+    t = timer.nanotime() - t
+    assert.is_nil(fd)
+    assert(not err, err)
+    assert.is_true(timeout)
+    assert.is_nil(hup)
+    assert.less(t, 0.1)
+end

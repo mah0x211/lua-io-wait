@@ -29,6 +29,7 @@
 #include <lauxlib.h>
 // system
 #include <errno.h>
+#include <limits.h>
 #include <poll.h>
 #include <stdio.h>
 #include <sys/select.h>
@@ -45,8 +46,27 @@ static inline void push_ebadf(lua_State *L, int argidx, int fd)
     lua_errno_new_with_message(L, errno, "poll", msg);
 }
 
+// Convert the timeout seconds to the int milliseconds of poll().  The value
+// is compared in floating point first, since converting a value outside the
+// int range is undefined behavior: a longer timeout, math.huge included, is
+// capped at INT_MAX milliseconds (about 24.8 days).  A negative value waits
+// forever, and NaN is not a duration, so it times out at once like 0.
+static inline int sec2msec(lua_Number sec)
+{
+    double msec = (double)sec * 1000;
+
+    if (sec < 0) {
+        return -1;
+    } else if (sec != sec) {
+        return 0;
+    } else if (msec > INT_MAX) {
+        return INT_MAX;
+    }
+    return (int)msec;
+}
+
 static inline int poll_lua(lua_State *L, struct pollfd *fds, nfds_t nfds,
-                           lua_Integer msec)
+                           int msec)
 {
     int rc = poll(fds, nfds, msec);
 
@@ -98,7 +118,7 @@ static inline int waitevent_lua(lua_State *L, short events)
 {
     int narg                      = lua_gettop(L);
     lua_Number sec                = luaL_optnumber(L, 2, -1);
-    lua_Integer msec              = (sec < 0) ? -1 : (sec * 1000);
+    int msec                      = sec2msec(sec);
     int nfds                      = 0;
     struct pollfd fds[FD_SETSIZE] = {};
 
